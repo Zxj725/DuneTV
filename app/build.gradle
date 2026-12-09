@@ -13,9 +13,6 @@ android {
         versionName "1.0"
         ndk { abiFilters 'armeabi-v7a' }
     }
-            minifyEnabled false
-        }
-    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
