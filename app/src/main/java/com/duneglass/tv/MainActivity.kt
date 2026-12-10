@@ -162,7 +162,7 @@ class MainActivity : Activity() {
         if (rel.startsWith("/volume1/")) rel = rel.removePrefix("/volume1/")
         else if (rel.startsWith("/volume2/")) rel = rel.removePrefix("/volume2/")
         if (rel.isEmpty()) return
-        rel = rel.replace("\", "/").replace("192.168.100.xxx", nasIp)
+        rel = rel.replace('\', '/').replace("192.168.100.xxx", nasIp)
         if (rel.startsWith("//$nasIp/")) rel = rel.removePrefix("//$nasIp/")
         else if (rel.startsWith("//")) rel = rel.substringAfter("/").substringAfter("/")
         if (rel.contains("/BDMV")) rel = rel.substringBefore("/BDMV")
