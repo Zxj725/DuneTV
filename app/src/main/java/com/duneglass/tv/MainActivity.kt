@@ -45,17 +45,12 @@ class MainActivity : Activity() {
         btnGenre.setOnClickListener { val gs = listOf("全部") + allItems.flatMap { it.genres }.distinct().sorted(); AlertDialog.Builder(this).setTitle("按类型归类").setItems(gs.toTypedArray()) { _, w -> selectedGenre = gs[w]; btnGenre.text = "类型: $selectedGenre"; applyFilter() }.show() }
         btnYear.setOnClickListener { val ys = listOf("全部") + allItems.map { it.year }.filter { it.isNotEmpty() }.distinct().sortedDescending(); AlertDialog.Builder(this).setTitle("按年份归类").setItems(ys.toTypedArray()) { _, w -> selectedYear = ys[w]; btnYear.text = "年份: $selectedYear"; applyFilter() }.show() }
         btnSearch.setOnClickListener {
-            val et = EditText(this).apply { setText(searchKw); hint = "输入片名关键词 (留空显示全部)" }
-            AlertDialog.Builder(this).setTitle("搜索片库").setView(et).setPositiveButton("确定") { _, _ ->
-                searchKw = et.text.toString().trim().lowercase()
-                btnSearch.text = if (searchKw.isEmpty()) "🔍 搜索" else "🔍 $searchKw"
-                applyFilter()
-            }.setNeutralButton("清空") { _, _ -> searchKw = ""; btnSearch.text = "🔍 搜索"; applyFilter() }.show()
+            val et = EditText(this).apply { setText(searchKw); hint = "输入片名关键词" }
+            AlertDialog.Builder(this).setTitle("搜索片库").setView(et).setPositiveButton("确定") { _, _ -> searchKw = et.text.toString().trim().lowercase(); btnSearch.text = if (searchKw.isEmpty()) "🔍 搜索" else "🔍 $searchKw"; applyFilter() }.setNeutralButton("清空") { _, _ -> searchKw = ""; btnSearch.text = "🔍 搜索"; applyFilter() }.show()
         }
         findViewById<Button>(R.id.btnConfig).setOnClickListener { showInlineLogin() }
         if (token.isEmpty() || userId.isEmpty()) showInlineLogin() else loadMovies()
     }
-
     private fun showInlineLogin() {
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF070A10.toInt()); setPadding(80, 80, 80, 80) }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.pill_glass); setPadding(48, 48, 48, 48) }
@@ -119,13 +114,14 @@ class MainActivity : Activity() {
         var rel = item.path
         if (rel.startsWith("/volume1/")) rel = rel.removePrefix("/volume1/")
         else if (rel.startsWith("/volume2/")) rel = rel.removePrefix("/volume2/")
-        if (rel.isEmpty()) { Toast.makeText(this, "未获取到影片路径", Toast.LENGTH_SHORT).show(); return }
+        if (rel.isEmpty()) return
         val smb = "smb://guest:@$nasIp/$rel"
-        Toast.makeText(this, "正在启动杜恩硬解: $rel", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "启动杜恩硬解: $rel", Toast.LENGTH_SHORT).show()
         thread {
             try {
                 val enc = URLEncoder.encode(smb, "UTF-8")
-                val code = (URL("http://127.0.0").openConnection() as HttpURLConnection).apply { connectTimeout = 3000 }.responseCode
+                val cgi = "http://" + "127.0.0.1" + "/cgi-bin/do?cmd=start_file_playback&media_url=" + enc
+                val code = (URL(cgi).openConnection() as HttpURLConnection).apply { connectTimeout = 3000 }.responseCode
                 if (code == 200) return@thread
             } catch (_: Exception) {}
             runOnUiThread {
@@ -140,7 +136,7 @@ class MainActivity : Activity() {
         override fun onCreateViewHolder(p: ViewGroup, t: Int) = VH(LayoutInflater.from(p.context).inflate(R.layout.item_movie, p, false))
         override fun getItemCount() = items.size
         override fun onBindViewHolder(h: VH, pos: Int) {
-val m = items[pos]; h.badge.visibility = if (m.played) View.VISIBLE else View.GONE
+            val m = items[pos]; h.badge.visibility = if (m.played) View.VISIBLE else View.GONE
             Glide.with(this@MainActivity).load("$serverUrl/emby/Items/${m.id}/Images/Primary?maxWidth=450&quality=90").into(h.iv)
             h.itemView.setOnFocusChangeListener { v, f -> v.animate().scaleX(if (f) 1.08f else 1f).scaleY(if (f) 1.08f else 1f).setDuration(150).start(); if (f) updateHero(m) }
             h.itemView.setOnClickListener { playWithDune(m); h.badge.visibility = View.VISIBLE }
