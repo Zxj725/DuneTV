@@ -98,7 +98,7 @@ class MainActivity : Activity() {
             try {
                 val c = (URL("$serverUrl/emby/Users/AuthenticateByName").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"; setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=\"DuneGlass\", Device=\"DunePro2\", DeviceId=\"dune01\", Version=\"3.0\""); doOutput = true
+                    setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=DuneGlass, Device=DunePro2, DeviceId=dune01, Version=3.0"); doOutput = true
                 }
                 OutputStreamWriter(c.outputStream).use { it.write(JSONObject().put("Username", u).put("Pw", p).toString()) }
                 val r = JSONObject(c.inputStream.bufferedReader().readText())
