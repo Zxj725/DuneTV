@@ -105,7 +105,7 @@ class MainActivity : Activity() {
             try {
                 val c = (URL("$serverUrl/emby/Users/AuthenticateByName").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"; setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=DuneGlass, Device=DunePro2, DeviceId=dune01, Version=3.4"); doOutput = true
+                    setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=DuneGlass, Device=DunePro2, DeviceId=dune01, Version=3.5"); doOutput = true
                 }
                 OutputStreamWriter(c.outputStream).use { it.write(JSONObject().put("Username", u).put("Pw", p).toString()) }
                 val r = JSONObject(c.inputStream.bufferedReader().readText())
@@ -162,6 +162,9 @@ class MainActivity : Activity() {
         if (rel.startsWith("/volume1/")) rel = rel.removePrefix("/volume1/")
         else if (rel.startsWith("/volume2/")) rel = rel.removePrefix("/volume2/")
         if (rel.isEmpty()) return
+        rel = rel.replace("\", "/").replace("192.168.100.xxx", nasIp)
+        if (rel.startsWith("//$nasIp/")) rel = rel.removePrefix("//$nasIp/")
+        else if (rel.startsWith("//")) rel = rel.substringAfter("/").substringAfter("/")
         if (rel.contains("/BDMV")) rel = rel.substringBefore("/BDMV")
         val sp = getSharedPreferences("dune_cfg", Context.MODE_PRIVATE)
         val su = sp.getString("smbUser", "zxj725623") ?: "zxj725623"
