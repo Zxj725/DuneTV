@@ -85,20 +85,27 @@ class MainActivity : Activity() {
     private fun showLogin() {
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF070A10.toInt()); setPadding(80, 80, 80, 80) }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.pill_glass); setPadding(48, 48, 48, 48) }
-        val es = EditText(this).apply { setText(serverUrl); setTextColor(0xFFFFFFFF.toInt()) }
-        val eu = EditText(this).apply { hint = "群晖 Emby 用户名"; setTextColor(0xFFFFFFFF.toInt()) }
-        val ep = EditText(this).apply { hint = "密码 (无密码留空)"; setTextColor(0xFFFFFFFF.toInt()) }
+        val sp = getSharedPreferences("dune_cfg", Context.MODE_PRIVATE)
+        val es = EditText(this).apply { setText(serverUrl); hint = "Emby 地址"; setTextColor(0xFFFFFFFF.toInt()) }
+        val eu = EditText(this).apply { setText(sp.getString("embyUser", "")); hint = "群晖 Emby 用户名"; setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x88FFFFFF.toInt()) }
+        val ep = EditText(this).apply { setText(sp.getString("embyPass", "")); hint = "Emby 密码 (无密码留空)"; setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x88FFFFFF.toInt()) }
+        val esu = EditText(this).apply { setText(sp.getString("smbUser", "zxj725623")); hint = "群晖 SMB 账号 (用于杜恩播原盘)"; setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x88FFFFFF.toInt()) }
+        val esp = EditText(this).apply { setText(sp.getString("smbPass", "")); hint = "群晖 SMB 密码 (必填，否则无法播片)"; setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x88FFFFFF.toInt()) }
         val st = TextView(this).apply { setTextColor(0xFF80F8FF.toInt()) }
-        val btn = Button(this).apply { text = "立即连接"; setBackgroundResource(R.drawable.pill_glass); setTextColor(0xFFFFFFFF.toInt()) }
-        box.addView(es); box.addView(eu); box.addView(ep); box.addView(st); box.addView(btn); root.addView(box); setContentView(root)
-        btn.setOnClickListener { serverUrl = es.text.toString().trim().trimEnd('/'); st.text = "连接中..."; loginEmby(eu.text.toString().trim(), ep.text.toString(), st) }
+        val btn = Button(this).apply { text = "保存并连接"; setBackgroundResource(R.drawable.pill_glass); setTextColor(0xFFFFFFFF.toInt()) }
+        box.addView(es); box.addView(eu); box.addView(ep); box.addView(esu); box.addView(esp); box.addView(st); box.addView(btn); root.addView(box); setContentView(root)
+        btn.setOnClickListener {
+            serverUrl = es.text.toString().trim().trimEnd('/')
+            sp.edit().putString("embyUser", eu.text.toString().trim()).putString("embyPass", ep.text.toString()).putString("smbUser", esu.text.toString().trim()).putString("smbPass", esp.text.toString()).apply()
+            st.text = "连接中..."; loginEmby(eu.text.toString().trim(), ep.text.toString(), st)
+        }
     }
     private fun loginEmby(u: String, p: String, st: TextView) {
         thread {
             try {
                 val c = (URL("$serverUrl/emby/Users/AuthenticateByName").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"; setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=DuneGlass, Device=DunePro2, DeviceId=dune01, Version=3.0"); doOutput = true
+                    setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=DuneGlass, Device=DunePro2, DeviceId=dune01, Version=3.1"); doOutput = true
                 }
                 OutputStreamWriter(c.outputStream).use { it.write(JSONObject().put("Username", u).put("Pw", p).toString()) }
                 val r = JSONObject(c.inputStream.bufferedReader().readText())
@@ -155,18 +162,26 @@ class MainActivity : Activity() {
         if (rel.startsWith("/volume1/")) rel = rel.removePrefix("/volume1/")
         else if (rel.startsWith("/volume2/")) rel = rel.removePrefix("/volume2/")
         if (rel.isEmpty()) return
-        val smb = "smb://guest:@$nasIp/$rel"
-        Toast.makeText(this, "启动杜恩硬解: $rel", Toast.LENGTH_SHORT).show()
+        if (rel.contains("/BDMV")) rel = rel.substringBefore("/BDMV")
+        val sp = getSharedPreferences("dune_cfg", Context.MODE_PRIVATE)
+        val su = URLEncoder.encode(sp.getString("smbUser", "zxj725623") ?: "zxj725623", "UTF-8")
+        val spw = URLEncoder.encode(sp.getString("smbPass", "") ?: "", "UTF-8")
+        val auth = if (spw.isNotEmpty()) "$su:$spw@" else "$su:@"
+        val smb = "smb://$auth$nasIp/$rel"
+        Toast.makeText(this, "正在呼出杜恩播放器...", Toast.LENGTH_SHORT).show()
         thread {
+            var cgiOk = false
             try {
                 val enc = URLEncoder.encode(smb, "UTF-8")
                 val cgi = "http" + "://127.0.0.1" + "/cgi-bin/do?cmd=start_file_playback&media_url=" + enc
-                val code = (URL(cgi).openConnection() as HttpURLConnection).apply { connectTimeout = 3000 }.responseCode
-                if (code == 200) return@thread
+                val res = URL(cgi).readText()
+                if (res.contains("command_status") && !res.contains("failed")) cgiOk = true
             } catch (_: Exception) {}
-            runOnUiThread {
-                try { startActivity(Intent(Intent.ACTION_VIEW).apply { setDataAndType(Uri.parse(smb), "video/*"); setPackage("com.dunehd.shell"); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }) }
-                catch (e: Exception) { Toast.makeText(this, "拉起失败: ${e.message}", Toast.LENGTH_LONG).show() }
+            if (!cgiOk) {
+                runOnUiThread {
+                    try { startActivity(Intent(Intent.ACTION_VIEW).apply { setDataAndType(Uri.parse(smb), "video/*"); setPackage("com.dunehd.shell"); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }) }
+                    catch (e: Exception) { Toast.makeText(this, "未填SMB密码或路径不支持: $rel", Toast.LENGTH_LONG).show() }
+                }
             }
         }
     }
