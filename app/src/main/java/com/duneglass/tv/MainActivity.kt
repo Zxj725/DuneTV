@@ -11,9 +11,7 @@ import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.net.*
 import kotlin.concurrent.thread
-
 data class MediaItem(val id: String, val name: String, val year: String, val rating: String, val overview: String, val path: String, var played: Boolean, val genres: List<String>)
-
 class MainActivity : Activity() {
     private val defaultServer = "http://192.168.100.186:8096"
     private val nasIp = "192.168.100.186"
@@ -22,36 +20,69 @@ class MainActivity : Activity() {
     private lateinit var tvHeroTitle: TextView
     private lateinit var tvHeroMeta: TextView
     private lateinit var tvHeroOverview: TextView
-    private lateinit var btnAll: Button; private lateinit var btnUnwatched: Button; private lateinit var btnWatched: Button
-    private lateinit var btnGenre: Button; private lateinit var btnYear: Button; private lateinit var btnSearch: Button
-    private var token = ""; private var userId = ""; private var serverUrl = defaultServer
-    private var allItems = listOf<MediaItem>(); private var filterMode = "ALL"
-    private var selectedGenre = "全部"; private var selectedYear = "全部"; private var searchKw = ""
-
+    private lateinit var btnAll: Button
+    private lateinit var btnUnwatched: Button
+    private lateinit var btnWatched: Button
+    private lateinit var btnGenre: Button
+    private lateinit var btnYear: Button
+    private lateinit var btnSearch: Button
+    private var token = ""
+    private var userId = ""
+    private var serverUrl = defaultServer
+    private var allItems = listOf<MediaItem>()
+    private var filterMode = "ALL"
+    private var selectedGenre = "全部"
+    private var selectedYear = "全部"
+    private var searchKw = ""
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-        rvMovies = findViewById(R.id.rvMovies); ivBackdrop = findViewById(R.id.ivBackdrop)
-        tvHeroTitle = findViewById(R.id.tvHeroTitle); tvHeroMeta = findViewById(R.id.tvHeroMeta); tvHeroOverview = findViewById(R.id.tvHeroOverview)
-        btnAll = findViewById(R.id.btnAll); btnUnwatched = findViewById(R.id.btnUnwatched); btnWatched = findViewById(R.id.btnWatched)
-        btnGenre = findViewById(R.id.btnGenre); btnYear = findViewById(R.id.btnYear); btnSearch = findViewById(R.id.btnSearch)
+        rvMovies = findViewById(R.id.rvMovies)
+        ivBackdrop = findViewById(R.id.ivBackdrop)
+        tvHeroTitle = findViewById(R.id.tvHeroTitle)
+        tvHeroMeta = findViewById(R.id.tvHeroMeta)
+        tvHeroOverview = findViewById(R.id.tvHeroOverview)
+        btnAll = findViewById(R.id.btnAll)
+        btnUnwatched = findViewById(R.id.btnUnwatched)
+        btnWatched = findViewById(R.id.btnWatched)
+        btnGenre = findViewById(R.id.btnGenre)
+        btnYear = findViewById(R.id.btnYear)
+        btnSearch = findViewById(R.id.btnSearch)
         rvMovies.layoutManager = GridLayoutManager(this, 6)
-
         val sp = getSharedPreferences("dune_cfg", Context.MODE_PRIVATE)
         serverUrl = sp.getString("server", defaultServer) ?: defaultServer
-        token = sp.getString("token", "") ?: ""; userId = sp.getString("userId", "") ?: ""
-
-        btnAll.setOnClickListener { setFilter("ALL") }; btnUnwatched.setOnClickListener { setFilter("UNWATCHED") }; btnWatched.setOnClickListener { setFilter("WATCHED") }
-        btnGenre.setOnClickListener { val gs = listOf("全部") + allItems.flatMap { it.genres }.distinct().sorted(); AlertDialog.Builder(this).setTitle("按类型归类").setItems(gs.toTypedArray()) { _, w -> selectedGenre = gs[w]; btnGenre.text = "类型: $selectedGenre"; applyFilter() }.show() }
-        btnYear.setOnClickListener { val ys = listOf("全部") + allItems.map { it.year }.filter { it.isNotEmpty() }.distinct().sortedDescending(); AlertDialog.Builder(this).setTitle("按年份归类").setItems(ys.toTypedArray()) { _, w -> selectedYear = ys[w]; btnYear.text = "年份: $selectedYear"; applyFilter() }.show() }
-        btnSearch.setOnClickListener {
-            val et = EditText(this).apply { setText(searchKw); hint = "输入片名关键词" }
-            AlertDialog.Builder(this).setTitle("搜索片库").setView(et).setPositiveButton("确定") { _, _ -> searchKw = et.text.toString().trim().lowercase(); btnSearch.text = if (searchKw.isEmpty()) "🔍 搜索" else "🔍 $searchKw"; applyFilter() }.setNeutralButton("清空") { _, _ -> searchKw = ""; btnSearch.text = "🔍 搜索"; applyFilter() }.show()
-        }
-        findViewById<Button>(R.id.btnConfig).setOnClickListener { showInlineLogin() }
-        if (token.isEmpty() || userId.isEmpty()) showInlineLogin() else loadMovies()
+        token = sp.getString("token", "") ?: ""
+        userId = sp.getString("userId", "") ?: ""
+        btnAll.setOnClickListener { setFilter("ALL") }
+        btnUnwatched.setOnClickListener { setFilter("UNWATCHED") }
+        btnWatched.setOnClickListener { setFilter("WATCHED") }
+        btnGenre.setOnClickListener { pickGenre() }
+        btnYear.setOnClickListener { pickYear() }
+        btnSearch.setOnClickListener { askSearch() }
+        findViewById<Button>(R.id.btnConfig).setOnClickListener { showLogin() }
+        if (token.isEmpty() || userId.isEmpty()) showLogin() else loadMovies()
     }
-    private fun showInlineLogin() {
+    private fun pickGenre() {
+        val gs = listOf("全部") + allItems.flatMap { it.genres }.distinct().sorted()
+        AlertDialog.Builder(this).setTitle("按类型归类").setItems(gs.toTypedArray()) { _, w ->
+            selectedGenre = gs[w]; btnGenre.text = "类型: $selectedGenre"; applyFilter()
+        }.show()
+    }
+    private fun pickYear() {
+        val ys = listOf("全部") + allItems.map { it.year }.filter { it.isNotEmpty() }.distinct().sortedDescending()
+        AlertDialog.Builder(this).setTitle("按年份归类").setItems(ys.toTypedArray()) { _, w ->
+            selectedYear = ys[w]; btnYear.text = "年份: $selectedYear"; applyFilter()
+        }.show()
+    }
+    private fun askSearch() {
+        val et = EditText(this).apply { setText(searchKw); hint = "输入片名关键词" }
+        AlertDialog.Builder(this).setTitle("搜索片库").setView(et).setPositiveButton("确定") { _, _ ->
+            searchKw = et.text.toString().trim().lowercase()
+            btnSearch.text = if (searchKw.isEmpty()) "搜索" else "搜: $searchKw"
+            applyFilter()
+        }.setNeutralButton("清空") { _, _ -> searchKw = ""; btnSearch.text = "搜索"; applyFilter() }.show()
+    }
+    private fun showLogin() {
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF070A10.toInt()); setPadding(80, 80, 80, 80) }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.pill_glass); setPadding(48, 48, 48, 48) }
         val es = EditText(this).apply { setText(serverUrl); setTextColor(0xFFFFFFFF.toInt()) }
@@ -62,11 +93,13 @@ class MainActivity : Activity() {
         box.addView(es); box.addView(eu); box.addView(ep); box.addView(st); box.addView(btn); root.addView(box); setContentView(root)
         btn.setOnClickListener { serverUrl = es.text.toString().trim().trimEnd('/'); st.text = "连接中..."; loginEmby(eu.text.toString().trim(), ep.text.toString(), st) }
     }
-
     private fun loginEmby(u: String, p: String, st: TextView) {
         thread {
             try {
-                val c = (URL("$serverUrl/emby/Users/AuthenticateByName").openConnection() as HttpURLConnection).apply { requestMethod = "POST"; setRequestProperty("Content-Type", "application/json"); setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=\"DuneGlass\", Device=\"DunePro2\", DeviceId=\"dune01\", Version=\"3.0\""); doOutput = true }
+                val c = (URL("$serverUrl/emby/Users/AuthenticateByName").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"; setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=\"DuneGlass\", Device=\"DunePro2\", DeviceId=\"dune01\", Version=\"3.0\""); doOutput = true
+                }
                 OutputStreamWriter(c.outputStream).use { it.write(JSONObject().put("Username", u).put("Pw", p).toString()) }
                 val r = JSONObject(c.inputStream.bufferedReader().readText())
                 token = r.getString("AccessToken"); userId = r.getJSONObject("User").getString("Id")
@@ -75,16 +108,24 @@ class MainActivity : Activity() {
             } catch (e: Exception) { runOnUiThread { st.text = "失败: ${e.message}" } }
         }
     }
-
-    private fun setFilter(m: String) { filterMode = m; btnAll.alpha = if (m == "ALL") 1f else 0.6f; btnUnwatched.alpha = if (m == "UNWATCHED") 1f else 0.6f; btnWatched.alpha = if (m == "WATCHED") 1f else 0.6f; applyFilter() }
-
+    private fun setFilter(m: String) {
+        filterMode = m
+        btnAll.alpha = if (m == "ALL") 1f else 0.6f
+        btnUnwatched.alpha = if (m == "UNWATCHED") 1f else 0.6f
+        btnWatched.alpha = if (m == "WATCHED") 1f else 0.6f
+        applyFilter()
+    }
     private fun applyFilter() {
-        val res = allItems.filter { (filterMode == "ALL" || (filterMode == "WATCHED" && it.played) || (filterMode == "UNWATCHED" && !it.played)) && (selectedGenre == "全部" || it.genres.contains(selectedGenre)) && (selectedYear == "全部" || it.year == selectedYear) && (searchKw.isEmpty() || it.name.lowercase().contains(searchKw)) }
+        val res = allItems.filter {
+            (filterMode == "ALL" || (filterMode == "WATCHED" && it.played) || (filterMode == "UNWATCHED" && !it.played)) &&
+            (selectedGenre == "全部" || it.genres.contains(selectedGenre)) &&
+            (selectedYear == "全部" || it.year == selectedYear) &&
+            (searchKw.isEmpty() || it.name.lowercase().contains(searchKw))
+        }
         rvMovies.adapter = MovieAdapter(res)
         if (res.isNotEmpty()) { updateHero(res[0]); rvMovies.postDelayed({ rvMovies.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }, 150) }
         else { tvHeroTitle.text = "未找到匹配影片"; tvHeroMeta.text = "共 0 部"; tvHeroOverview.text = "" }
     }
-
     private fun updateHero(m: MediaItem) {
         val g = if (m.genres.isNotEmpty()) m.genres.joinToString(" · ") else "电影"
         tvHeroTitle.text = m.name
@@ -92,11 +133,11 @@ class MainActivity : Activity() {
         tvHeroOverview.text = m.overview
         Glide.with(this).load("$serverUrl/emby/Items/${m.id}/Images/Backdrop/0?maxWidth=1920&quality=85").into(ivBackdrop)
     }
-
     private fun loadMovies() {
         thread {
             try {
-                val arr = JSONObject(URL("$serverUrl/emby/Users/$userId/Items?IncludeItemTypes=Movie,Series&Recursive=true&Fields=Path,Overview,CommunityRating,ProductionYear,UserData,Genres&SortBy=DateCreated,SortName&SortOrder=Descending&Limit=500&api_key=$token").readText()).getJSONArray("Items")
+                val u = "$serverUrl/emby/Users/$userId/Items?IncludeItemTypes=Movie,Series&Recursive=true&Fields=Path,Overview,CommunityRating,ProductionYear,UserData,Genres&SortBy=DateCreated,SortName&SortOrder=Descending&Limit=500&api_key=$token"
+                val arr = JSONObject(URL(u).readText()).getJSONArray("Items")
                 val list = mutableListOf<MediaItem>()
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i); val ga = o.optJSONArray("Genres"); val gl = mutableListOf<String>()
@@ -107,7 +148,6 @@ class MainActivity : Activity() {
             } catch (e: Exception) { runOnUiThread { tvHeroMeta.text = "加载失败: ${e.message}" } }
         }
     }
-
     private fun playWithDune(item: MediaItem) {
         item.played = true
         thread { try { (URL("$serverUrl/emby/Users/$userId/PlayedItems/${item.id}?api_key=$token").openConnection() as HttpURLConnection).apply { requestMethod = "POST" }.responseCode } catch (_: Exception) {} }
@@ -120,7 +160,7 @@ class MainActivity : Activity() {
         thread {
             try {
                 val enc = URLEncoder.encode(smb, "UTF-8")
-                val cgi = "http://" + "127.0.0.1" + "/cgi-bin/do?cmd=start_file_playback&media_url=" + enc
+                val cgi = "http" + "://127.0.0.1" + "/cgi-bin/do?cmd=start_file_playback&media_url=" + enc
                 val code = (URL(cgi).openConnection() as HttpURLConnection).apply { connectTimeout = 3000 }.responseCode
                 if (code == 200) return@thread
             } catch (_: Exception) {}
@@ -130,14 +170,13 @@ class MainActivity : Activity() {
             }
         }
     }
-
     inner class MovieAdapter(private val items: List<MediaItem>) : RecyclerView.Adapter<MovieAdapter.VH>() {
         inner class VH(v: View) : RecyclerView.ViewHolder(v) { val iv: ImageView = v.findViewById(R.id.ivPoster); val badge: TextView = v.findViewById(R.id.tvWatched) }
         override fun onCreateViewHolder(p: ViewGroup, t: Int) = VH(LayoutInflater.from(p.context).inflate(R.layout.item_movie, p, false))
         override fun getItemCount() = items.size
         override fun onBindViewHolder(h: VH, pos: Int) {
             val m = items[pos]; h.badge.visibility = if (m.played) View.VISIBLE else View.GONE
-            Glide.with(this@MainActivity).load("$serverUrl/emby/Items/${m.id}/Images/Primary?maxWidth=450&quality=90").into(h.iv)
+Glide.with(this@MainActivity).load("$serverUrl/emby/Items/${m.id}/Images/Primary?maxWidth=450&quality=90").into(h.iv)
             h.itemView.setOnFocusChangeListener { v, f -> v.animate().scaleX(if (f) 1.08f else 1f).scaleY(if (f) 1.08f else 1f).setDuration(150).start(); if (f) updateHero(m) }
             h.itemView.setOnClickListener { playWithDune(m); h.badge.visibility = View.VISIBLE }
         }
