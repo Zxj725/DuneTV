@@ -1,6 +1,6 @@
 package com.duneglass.tv
 
-import android.app.*
+import android.app.Activity
 import android.content.*
 import android.net.Uri
 import android.os.Bundle
@@ -36,25 +36,61 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-        rvMovies = findViewById(R.id.rvMovies); ivBackdrop = findViewById(R.id.ivBackdrop)
-        tvHeroTitle = findViewById(R.id.tvHeroTitle); tvHeroMeta = findViewById(R.id.tvHeroMeta)
-        tvHeroOverview = findViewById(R.id.tvHeroOverview); etSearch = findViewById(R.id.etSearch)
-        btnAll = findViewById(R.id.btnAll); btnUnwatched = findViewById(R.id.btnUnwatched); btnWatched = findViewById(R.id.btnWatched)
-        rvMovies.layoutManager = GridLayoutManager(this, 6)
+        try {
+            setContentView(R.layout.activity_main)
+            rvMovies = findViewById(R.id.rvMovies); ivBackdrop = findViewById(R.id.ivBackdrop)
+            tvHeroTitle = findViewById(R.id.tvHeroTitle); tvHeroMeta = findViewById(R.id.tvHeroMeta)
+            tvHeroOverview = findViewById(R.id.tvHeroOverview); etSearch = findViewById(R.id.etSearch)
+            btnAll = findViewById(R.id.btnAll); btnUnwatched = findViewById(R.id.btnUnwatched); btnWatched = findViewById(R.id.btnWatched)
+            val cols = if (resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels) 6 else 3
+            rvMovies.layoutManager = GridLayoutManager(this, cols)
+            val sp = getSharedPreferences("dune_cfg", Context.MODE_PRIVATE)
+            serverUrl = sp.getString("server", defaultServer) ?: defaultServer
+            token = sp.getString("token", "") ?: ""; userId = sp.getString("userId", "") ?: ""
+            btnAll.setOnClickListener { setFilter("ALL") }
+            btnUnwatched.setOnClickListener { setFilter("UNWATCHED") }
+            btnWatched.setOnClickListener { setFilter("WATCHED") }
+            findViewById<Button>(R.id.btnSearch).setOnClickListener { applyFilter() }
+            findViewById<Button>(R.id.btnConfig).setOnClickListener { showInlineLogin() }
+            etSearch.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEARCH) { applyFilter(); true } else false }
+            if (token.isEmpty() || userId.isEmpty()) showInlineLogin() else loadMovies()
+        } catch (e: Exception) {
+            setContentView(TextView(this).apply { text = "启动提示: ${e.message}"; textSize = 18f; setPadding(40,40,40,40) })
+        }
+    }
+    private fun showInlineLogin() {
+        val root = FrameLayout(this).apply { setBackgroundColor(0xFF0B0E14.toInt()); setPadding(60, 60, 60, 60) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF161B22.toInt()); setPadding(48, 48, 48, 48) }
+        val title = TextView(this).apply { text = "连接群晖 Emby 服务器"; textSize = 20f; setTextColor(0xFFFFFFFF.toInt()); setPadding(0,0,0,24) }
+        val es = EditText(this).apply { setText(serverUrl); hint = "Emby 地址"; setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x88FFFFFF.toInt()) }
+        val eu = EditText(this).apply { hint = "群晖 Emby 用户名"; setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x88FFFFFF.toInt()) }
+        val ep = EditText(this).apply { hint = "密码 (无密码留空)"; setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x88FFFFFF.toInt()) }
+        val status = TextView(this).apply { text = ""; setTextColor(0xFF00E5FF.toInt()); setPadding(0,16,0,16) }
+        val btn = Button(this).apply { text = "立即连接"; setBackgroundColor(0xFF00838F.toInt()); setTextColor(0xFFFFFFFF.toInt()) }
+        box.addView(title); box.addView(es); box.addView(eu); box.addView(ep); box.addView(status); box.addView(btn)
+        root.addView(box); setContentView(root)
+        btn.setOnClickListener {
+            serverUrl = es.text.toString().trim().trimEnd('/')
+            status.text = "正在连接 $serverUrl ..."
+            loginEmby(eu.text.toString().trim(), ep.text.toString(), status)
+        }
+    }
 
-        val sp = getSharedPreferences("dune_cfg", Context.MODE_PRIVATE)
-        serverUrl = sp.getString("server", defaultServer) ?: defaultServer
-        token = sp.getString("token", "") ?: ""; userId = sp.getString("userId", "") ?: ""
-
-        btnAll.setOnClickListener { setFilter("ALL") }
-        btnUnwatched.setOnClickListener { setFilter("UNWATCHED") }
-        btnWatched.setOnClickListener { setFilter("WATCHED") }
-        findViewById<Button>(R.id.btnSearch).setOnClickListener { applyFilter() }
-        findViewById<Button>(R.id.btnConfig).setOnClickListener { showLoginDialog() }
-        etSearch.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEARCH) { applyFilter(); true } else false }
-
-        if (token.isEmpty() || userId.isEmpty()) showLoginDialog() else loadMovies()
+    private fun loginEmby(u: String, p: String, statusView: TextView) {
+        thread {
+            try {
+                val c = (URL("$serverUrl/emby/Users/AuthenticateByName").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000; readTimeout = 8000; requestMethod = "POST"
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=\"DuneGlassTV\", Device=\"DunePro2\", DeviceId=\"dune001\", Version=\"2.1\""); doOutput = true
+                }
+                OutputStreamWriter(c.outputStream).use { it.write(JSONObject().put("Username", u).put("Pw", p).toString()) }
+                val r = JSONObject(c.inputStream.bufferedReader().readText())
+                token = r.getString("AccessToken"); userId = r.getJSONObject("User").getString("Id")
+                getSharedPreferences("dune_cfg", Context.MODE_PRIVATE).edit().putString("server", serverUrl).putString("token", token).putString("userId", userId).apply()
+                runOnUiThread { recreate() }
+            } catch (e: Exception) { runOnUiThread { statusView.text = "连接失败(户外请先开VPN): ${e.message}" } }
+        }
     }
 
     private fun setFilter(mode: String) {
@@ -70,31 +106,6 @@ class MainActivity : Activity() {
         val res = allItems.filter { (filterMode == "ALL" || (filterMode == "WATCHED" && it.played) || (filterMode == "UNWATCHED" && !it.played)) && (kw.isEmpty() || it.name.lowercase().contains(kw)) }
         tvHeroOverview.text = "当前筛选：共 ${res.size} 部影片（总片库 ${allItems.size} 部）"
         rvMovies.adapter = MovieAdapter(res)
-    }
-
-    private fun showLoginDialog() {
-        val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 32, 48, 16) }
-        val es = EditText(this).apply { setText(serverUrl) }; val eu = EditText(this).apply { hint = "用户名" }; val ep = EditText(this).apply { hint = "密码" }
-        l.addView(es); l.addView(eu); l.addView(ep)
-        AlertDialog.Builder(this).setTitle("连接群晖 Emby").setView(l).setPositiveButton("连接") { _, _ ->
-            serverUrl = es.text.toString().trim().trimEnd('/'); loginEmby(eu.text.toString().trim(), ep.text.toString())
-        }.setNegativeButton("取消", null).show()
-    }
-
-    private fun loginEmby(u: String, p: String) {
-        thread {
-            try {
-                val c = (URL("$serverUrl/emby/Users/AuthenticateByName").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"; setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=\"DuneGlassTV\", Device=\"DunePro2\", DeviceId=\"dune001\", Version=\"2.0\""); doOutput = true
-                }
-                OutputStreamWriter(c.outputStream).use { it.write(JSONObject().put("Username", u).put("Pw", p).toString()) }
-                val r = JSONObject(c.inputStream.bufferedReader().readText())
-                token = r.getString("AccessToken"); userId = r.getJSONObject("User").getString("Id")
-                getSharedPreferences("dune_cfg", Context.MODE_PRIVATE).edit().putString("server", serverUrl).putString("token", token).putString("userId", userId).apply()
-                runOnUiThread { loadMovies() }
-            } catch (e: Exception) { runOnUiThread { tvHeroOverview.text = "登录失败: ${e.message}" } }
-        }
     }
 
     private fun loadMovies() {
@@ -120,7 +131,7 @@ class MainActivity : Activity() {
         if (smb.isEmpty()) return
         Toast.makeText(this, "拉起杜恩内核: $smb", Toast.LENGTH_SHORT).show()
         try { startActivity(Intent(Intent.ACTION_VIEW).apply { setDataAndType(Uri.parse(smb), "video/*"); setPackage("com.dunehd.shell"); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }) }
-        catch (e: Exception) { startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply { setDataAndType(Uri.parse(smb), "video/*") }, "选择杜恩播放器")) }
+        catch (e: Exception) { Toast.makeText(this, "已生成直连路径: $smb (仅杜恩可调用原生硬解)", Toast.LENGTH_LONG).show() }
     }
 
     inner class MovieAdapter(private val items: List<MediaItem>) : RecyclerView.Adapter<MovieAdapter.VH>() {
