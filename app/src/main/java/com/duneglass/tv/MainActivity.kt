@@ -105,7 +105,7 @@ class MainActivity : Activity() {
             try {
                 val c = (URL("$serverUrl/emby/Users/AuthenticateByName").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"; setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=DuneGlass, Device=DunePro2, DeviceId=dune01, Version=3.5"); doOutput = true
+                    setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=DuneGlass, Device=DunePro2, DeviceId=dune01, Version=3.6"); doOutput = true
                 }
                 OutputStreamWriter(c.outputStream).use { it.write(JSONObject().put("Username", u).put("Pw", p).toString()) }
                 val r = JSONObject(c.inputStream.bufferedReader().readText())
@@ -175,8 +175,23 @@ class MainActivity : Activity() {
         Toast.makeText(this, "直通原盘: $rel", Toast.LENGTH_SHORT).show()
         thread {
             try {
-                val cgi = "http" + "://127.0.0.1" + "/cgi-bin/do?cmd=start_file_playback&media_url=" + safeUrl
-                URL(cgi).readText()
+                val base = "http" + "://127.0.0.1" + "/cgi-bin/do"
+                URL(base + "?cmd=start_file_playback&media_url=" + safeUrl).readText()
+                // 等待播放器进入播放状态，随后轮询监测退出动作并自动拉回海报墙
+                Thread.sleep(4000)
+                while (true) {
+                    Thread.sleep(2000)
+                    val st = URL(base + "?cmd=status").readText()
+                    if (st.contains("navigator") || st.contains("standby") || st.contains("file_playback\" value=\"0\"")) {
+                        runOnUiThread {
+                            val back = Intent(this@MainActivity, MainActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(back)
+                        }
+                        break
+                    }
+                }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "起播异常: ${e.message}", Toast.LENGTH_LONG).show() }
             }
