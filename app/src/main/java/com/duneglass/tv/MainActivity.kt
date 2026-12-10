@@ -83,11 +83,11 @@ class MainActivity : Activity() {
         }.setNeutralButton("清空") { _, _ -> searchKw = ""; btnSearch.text = "搜索"; applyFilter() }.show()
     }
     private fun showLogin() {
-        val root = FrameLayout(this).apply { setBackgroundColor(0xFF070A10.toInt()); setPadding(80, 80, 80, 80) }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.pill_glass); setPadding(48, 48, 48, 48) }
-        val es = EditText(this).apply { setText(serverUrl); setTextColor(0xFFFFFFFF.toInt()) }
-        val eu = EditText(this).apply { hint = "群晖 Emby 用户名"; setTextColor(0xFFFFFFFF.toInt()) }
-        val ep = EditText(this).apply { hint = "密码 (无密码留空)"; setTextColor(0xFFFFFFFF.toInt()) }
+        val root = FrameLayout(this).apply { setBackgroundColor(0xFF070A10.toInt()); setPadding(100, 60, 100, 60) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF161B22.toInt()); setPadding(48, 40, 48, 40) }
+        val es = EditText(this).apply { setText(serverUrl); setTextColor(0xFFFFFFFF.toInt()); setBackgroundColor(0xFF21262D.toInt()); setPadding(20,16,20,16) }
+        val eu = EditText(this).apply { hint = "输入群晖 Emby 用户名"; setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x88FFFFFF.toInt()); setBackgroundColor(0xFF21262D.toInt()); setPadding(20,16,20,16) }
+        val ep = EditText(this).apply { hint = "输入密码 (无密码留空)"; setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x88FFFFFF.toInt()); setBackgroundColor(0xFF21262D.toInt()); setPadding(20,16,20,16) }
         val st = TextView(this).apply { setTextColor(0xFF80F8FF.toInt()) }
         val btn = Button(this).apply { text = "立即连接"; setBackgroundResource(R.drawable.pill_glass); setTextColor(0xFFFFFFFF.toInt()) }
         box.addView(es); box.addView(eu); box.addView(ep); box.addView(st); box.addView(btn); root.addView(box); setContentView(root)
@@ -98,7 +98,7 @@ class MainActivity : Activity() {
             try {
                 val c = (URL("$serverUrl/emby/Users/AuthenticateByName").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"; setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=DuneGlass, Device=DunePro2, DeviceId=dune01, Version=3.2"); doOutput = true
+                    setRequestProperty("X-Emby-Authorization", "MediaBrowser Client=DuneGlass, Device=DunePro2, DeviceId=dune01, Version=3.3"); doOutput = true
                 }
                 OutputStreamWriter(c.outputStream).use { it.write(JSONObject().put("Username", u).put("Pw", p).toString()) }
                 val r = JSONObject(c.inputStream.bufferedReader().readText())
@@ -155,26 +155,26 @@ class MainActivity : Activity() {
         if (rel.startsWith("/volume1/")) rel = rel.removePrefix("/volume1/")
         else if (rel.startsWith("/volume2/")) rel = rel.removePrefix("/volume2/")
         if (rel.isEmpty()) return
-        if (rel.contains("/BDMV")) rel = rel.substringBefore("/BDMV")
-        val smb = "smb://$nasIp/$rel"
+        val streamUrl = "$serverUrl/emby/Videos/${item.id}/stream?Static=true&api_key=$token"
+        Toast.makeText(this, "正在拉起杜恩原画硬解...", Toast.LENGTH_SHORT).show()
         thread {
-            var msg = ""
+            var info = ""
             try {
-                val enc = URLEncoder.encode(smb, "UTF-8")
+                val enc = URLEncoder.encode(streamUrl, "UTF-8")
                 val cgi = "http" + "://127.0.0.1" + "/cgi-bin/do?cmd=start_file_playback&media_url=" + enc
                 val res = URL(cgi).readText()
                 if (res.contains("command_status") && !res.contains("failed")) return@thread
-                msg = "接口返回: " + res.take(80)
-            } catch (e: Exception) { msg = "本地接口异常: ${e.message}" }
+                info = res.take(100)
+            } catch (e: Exception) { info = e.message ?: "err" }
             runOnUiThread {
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 try {
-                    val it = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(Uri.parse(smb), "video/*")
+                    startActivity(Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(Uri.parse(streamUrl), "video/*")
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    startActivity(Intent.createChooser(it, "选择杜恩原生播放器"))
-                } catch (e: Exception) { Toast.makeText(this, "拉起失败: ${e.message}", Toast.LENGTH_LONG).show() }
+                    })
+                } catch (e: Exception) {
+                    Toast.makeText(this, "播放失败: $info / ${e.message}", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
